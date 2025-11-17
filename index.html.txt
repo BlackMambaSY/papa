@@ -1,0 +1,1205 @@
+// ...existing code...
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BeeWMS — Painel</title>
+  <script src="https://unpkg.com/quagga@0.12.1/dist/quagga.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{--bg:#0b0b0b;--card:#111;--muted:#a8a8a8;--bee:#f6c84c;--gold:#d9a404}
+    *{box-sizing:border-box;font-family:Inter,Segoe UI,Arial,sans-serif}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#050505 0%,#0e0e0e 60%);color:#fff}
+    header{display:flex;align-items:center;gap:16px;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.04)}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--bee),var(--gold));display:flex;align-items:center;justify-content:center;color:#111;font-weight:900}
+    .container{display:grid;grid-template-columns:320px 1fr;gap:18px;padding:18px}
+    .card{background:linear-gradient(180deg,var(--card),#0b0b0b);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.03)}
+    .nav-buttons{display:flex;flex-direction:column;gap:8px}
+    .nav-buttons button{padding:10px;border-radius:8px;text-align:left;font-weight:800;cursor:pointer;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--bee)}
+    .nav-buttons button.active{background:linear-gradient(90deg,var(--bee),var(--gold));color:#111;border:0}
+    .nav-buttons button.danger{border-color:rgba(255,80,80,0.2);color:#ff9a9a}
+    input,select,textarea,button{width:100%;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.06);color:#fff}
+    .small-muted{font-size:13px;color:var(--muted);margin-top:8px}
+    .list-area{max-height:calc(100vh - 240px);overflow:auto;margin-top:8px}
+    .hidden{display:none !important}
+    .content-panel{min-height:280px}
+    @media (max-width:900px){.container{grid-template-columns:1fr;padding:12px}}
+    /* gráfico um pouco menor, mas maior que antes */
+    .chart-wrapper{width:100%;height:150px;position:relative}
+  </style>
+</head>
+<body>
+  <div id="login-screen" style="min-height:100vh;display:flex;align-items:center;justify-content:center">
+    <div class="card" style="width:360px">
+      <h2 style="text-align:center">🐝 BeeWMS — Login</h2>
+      <label>Login</label>
+      <input id="login-username" placeholder="Usuário (ex: 2B)" />
+      <label>Senha</label>
+      <input id="login-password" type="password" placeholder="Senha (ex: 2Bee)" />
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="btnEntrar" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111;font-weight:800">Entrar</button>
+        <button id="btnDemo" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)">Demo</button>
+      </div>
+      <div id="login-error" class="small-muted" style="color:#ff7070;display:none;margin-top:8px">Login ou senha incorretos!</div>
+      <div class="small-muted" style="margin-top:8px">Usuário: <b>2B</b> • Senha: <b>2Bee</b></div>
+    </div>
+  </div>
+
+  <div id="main-panel" class="hidden">
+    <header>
+      <div class="logo">🐝</div>
+      <div style="flex:1">
+        <h1 style="margin:0">BeeWMS</h1>
+        <div class="small-muted">Clique em uma ação à esquerda — o painel direito mostra somente o necessário</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="btnSair" style="border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:8px;color:var(--bee)">Sair</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <aside>
+        <div class="card" style="position:sticky;top:18px">
+          <h3 style="margin:0 0 8px 0;color:var(--bee)">Ações</h3>
+          <div class="nav-buttons" id="navButtons">
+            <button id="btnProducts" data-panel="products">Produtos (lista)</button>
+            <button id="btnAdd" data-panel="add">Adicionar produto</button>
+            <button id="btnSell" data-panel="sell">Vender produto</button>
+            <button id="btnAddLote" data-panel="addLote">Adicionar lote</button>
+            <button id="btnAddSub" data-panel="addSub">Adicionar sublote</button>
+            <button id="btnAddMarca" data-panel="addMarca">Adicionar marca</button>
+            <button id="btnFinance" data-panel="finance">Financeiro</button>
+            <button id="btnReport" data-panel="report">Relatório</button>
+            <button id="btnClear" class="danger">Limpar dados (apagar tudo)</button>
+          </div>
+          <div class="small-muted">Cada botão mostra apenas o conteúdo necessário no painel direito.</div>
+        </div>
+      </aside>
+
+      <main>
+        <!-- Products -->
+        <div id="contentProducts" class="card content-panel">
+          <h2>📦 Produtos</h2>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+            <input id="filtroBusca" placeholder="Buscar por nome ou barcode..." />
+            <select id="filtroTipo">
+              <option value="all">Todos</option>
+              <option value="produto">Produtos</option>
+              <option value="lote">Lotes</option>
+              <option value="sublote">SubLotes</option>
+            </select>
+            <button id="btnFiltrar" style="width:auto;padding:8px;border-radius:8px">Filtrar</button>
+          </div>
+          <div class="list-area" id="listaGeral"></div>
+        </div>
+
+        <!-- Add Product -->
+        <div id="contentAdd" class="card content-panel hidden">
+          <h2>➕ Adicionar Produto</h2>
+          <label>Nome do Produto</label>
+          <input id="nomeProduto" placeholder="Ex: Leite UHT 1L" />
+          <label>Marca</label>
+          <select id="produtoMarca"></select>
+          <label>Código de Barras (único)</label>
+          <input id="barcodeInput" placeholder="7891234567890" />
+          <label>Validade</label>
+          <input id="validadeProduto" type="date" />
+          <label>Custo (R$)</label>
+          <input id="custoProduto" type="number" step="0.01" />
+          <label>Quantidade</label>
+          <input id="qtdProduto" type="number" value="1" />
+          <label>Lote</label>
+          <select id="produtoLote"></select>
+          <label>SubLote</label>
+          <select id="produtoSub"></select>
+
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddProduto" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar</button>
+            <button id="openScannerBtn" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)" type="button">Abrir Scanner</button>
+          </div>
+          <div id="scannerPreview" class="hidden" style="margin-top:10px"><div id="scannerTarget" style="width:100%;height:220px;border-radius:8px;overflow:hidden"></div></div>
+        </div>
+
+        <!-- Sell Product -->
+        <div id="contentSell" class="card content-panel hidden">
+          <h2>💸 Vender Produto</h2>
+          <label>Produto</label>
+          <select id="sellProduto"></select>
+          <label>Quantidade</label>
+          <input id="sellQtd" type="number" value="1" min="1" />
+          <label>Preço unitário (R$)</label>
+          <input id="sellPreco" type="number" step="0.01" />
+          <div class="small-muted" id="sellInfo" style="margin-top:6px"></div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnConfirmSell" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Confirmar Venda</button>
+            <button id="btnCancelSell" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)" type="button">Cancelar</button>
+          </div>
+          <div style="margin-top:12px">
+            <h4 style="margin:6px 0;color:var(--bee)">Últimas vendas</h4>
+            <div id="sellHistory" class="small-muted"></div>
+          </div>
+        </div>
+
+        <!-- Add Lote (sem fardo) -->
+        <div id="contentAddLote" class="card content-panel hidden">
+          <h2>📦 Adicionar Lote</h2>
+          <label>Nome do Lote</label>
+          <input id="nomeLote" placeholder="Ex: Caixa 12x1L" />
+          <label>Quantidade (itens no lote)</label>
+          <input id="qtdLote" type="number" value="1" />
+          <label>Gerar códigos automaticamente?</label>
+          <select id="gerarCodigos"><option value="yes">Sim</option><option value="no">Não</option></select>
+          <label>Códigos (uma linha por código) — opcional</label>
+          <textarea id="codigosLote" placeholder="cada código em uma linha"></textarea>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddLoteConfirm" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar Lote</button>
+          </div>
+        </div>
+
+        <!-- Add SubLote -->
+        <div id="contentAddSub" class="card content-panel hidden">
+          <h2>📦 Adicionar SubLote</h2>
+          <label>Nome do SubLote</label>
+          <input id="nomeSubLote" placeholder="Ex: Integral / Desnatado" />
+          <label>Lote Pai</label>
+          <select id="selectLotePai"></select>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddSubConfirm" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar SubLote</button>
+          </div>
+        </div>
+
+        <!-- Add Marca -->
+        <div id="contentAddMarca" class="card content-panel hidden">
+          <h2>🏷️ Adicionar Marca</h2>
+          <label>Nome da Marca</label>
+          <input id="nomeMarca" placeholder="Ex: Marca X" />
+          <label>Descrição (opcional)</label>
+          <input id="descMarca" placeholder="Descrição" />
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddMarcaConfirm" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar Marca</button>
+          </div>
+        </div>
+
+        <!-- Finance -->
+        <div id="contentFinance" class="card content-panel hidden">
+          <h2>📊 Financeiro</h2>
+          <div id="financeResumo" class="small-muted">Carregando resumo...</div>
+          <div class="chart-wrapper">
+            <canvas id="financeChart" style="width:100%;height:150px"></canvas>
+          </div>
+        </div>
+
+        <!-- Report -->
+        <div id="contentReport" class="card content-panel hidden">
+          <h2>🧾 Relatório</h2>
+          <div class="small-muted">Clique para gerar relatório completo.</div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnGerarRel" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Gerar Relatório</button>
+            <button onclick="window.print()" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)">Imprimir</button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast" class="hidden" style="position:fixed;right:18px;bottom:18px;background:linear-gradient(90deg,var(--bee),var(--gold));color:#111;padding:10px 14px;border-radius:10px;font-weight:800"></div>
+  </div>
+
+  <script>
+    const KEY = 'beewms_v7';
+    let db = loadDB();
+    let financeChart = null;
+    let scanning = false;
+
+    function loadDB(){
+      const raw = localStorage.getItem(KEY);
+      if(raw) try { return JSON.parse(raw); } catch(e){ console.error('loadDB parse error',e); }
+      // mantemos fardos no objeto por compatibilidade, mas não são usados
+      return { fardos: [], lotes: [], sublotes: [], produtos: [], vendas: [], marcas: [] };
+    }
+    function saveDB(){
+      try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ console.error('saveDB error', e); }
+      renderAll();
+      updateSelects();
+      atualizarFinanceiro();
+      showToast('💾 Dados salvos');
+    }
+    function showToast(text, ms=1200){
+      const t = document.getElementById('toast'); if(!t) return;
+      t.textContent = text; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(()=> t.classList.add('hidden'), ms);
+    }
+
+    function uid(prefix='ID'){ return prefix + Date.now().toString(36) + Math.floor(Math.random()*9999).toString(36); }
+
+    // produto (sem fardo)
+    function addProduto(){
+      try{
+        const nome = (document.getElementById('nomeProduto')||{}).value.trim();
+        const marcaId = (document.getElementById('produtoMarca')||{}).value || null;
+        const barcode = (document.getElementById('barcodeInput')||{}).value.trim();
+        const validade = (document.getElementById('validadeProduto')||{}).value || null;
+        const custo = parseFloat((document.getElementById('custoProduto')||{}).value || 0);
+        const qtd = parseInt((document.getElementById('qtdProduto')||{}).value || 1, 10) || 1;
+        const loteId = (document.getElementById('produtoLote')||{}).value || null;
+        const subId = (document.getElementById('produtoSub')||{}).value || null;
+
+        if(!nome) return alert('Nome do produto obrigatório.');
+        if(isNaN(custo)) return alert('Custo inválido.');
+
+        if(barcode){
+          const existe = db.produtos.find(p => p.barcode === barcode);
+          if(existe){
+            existe.qtd = (existe.qtd||0) + qtd;
+            saveDB(); showToast('🔄 Quantidade atualizada'); resetProdutoForm(); return;
+          }
+        }
+
+        if(qtd > 1 && !barcode){
+          for(let i=0;i<qtd;i++){
+            db.produtos.push({ id: uid('P'), nome, marcaId, barcode: uid('BC'), validade, custo, qtd:1, loteId, subId, created: new Date().toISOString() });
+          }
+        } else {
+          db.produtos.push({ id: uid('P'), nome, marcaId, barcode: barcode||null, validade, custo, qtd, loteId, subId, created: new Date().toISOString() });
+        }
+
+        if(loteId){
+          const lote = db.lotes.find(l => l.id === loteId);
+          if(lote && Array.isArray(lote.codigos)){
+            for(let i=0;i<qtd;i++) if(lote.codigos.length) lote.codigos.shift();
+          }
+        }
+
+        saveDB(); resetProdutoForm();
+      }catch(e){ console.error('addProduto error', e); alert('Erro ao adicionar produto (veja console)'); }
+    }
+    function resetProdutoForm(){
+      ['nomeProduto','barcodeInput','validadeProduto','custoProduto','qtdProduto','produtoLote','produtoSub','produtoMarca'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value = ''; });
+      const sp = document.getElementById('scannerPreview'); if(sp) sp.classList.add('hidden');
+    }
+
+    function addLote(){
+      try{
+        const nome = (document.getElementById('nomeLote')||{}).value.trim();
+        const qtd = parseInt((document.getElementById('qtdLote')||{}).value || 1,10) || 1;
+        const gerar = (document.getElementById('gerarCodigos')||{}).value || 'yes';
+        const codigosTxt = (document.getElementById('codigosLote')||{}).value || '';
+        if(!nome) return alert('Nome do lote obrigatório.');
+        const codigos = [];
+        if(gerar === 'yes'){
+          const base = uid('L2');
+          for(let i=0;i<qtd;i++) codigos.push(`${base}-C-${Date.now().toString(36)}-${i}`);
+        } else {
+          codigosTxt.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,qtd).forEach(c=>codigos.push(c));
+        }
+        db.lotes.push({ id: uid('L'), nome, qtd, codigos, created: new Date().toISOString() });
+        saveDB(); showToast('✅ Lote adicionado'); switchPanel('products');
+      }catch(e){ console.error('addLote error', e); alert('Erro ao adicionar lote'); }
+    }
+
+    function addSubLote(){
+      try{
+        const nome = (document.getElementById('nomeSubLote')||{}).value.trim();
+        const loteId = (document.getElementById('selectLotePai')||{}).value || null;
+        if(!nome) return alert('Nome do sublote obrigatório.');
+        if(!loteId) return alert('Selecione o lote pai.');
+        db.sublotes.push({ id: uid('S'), nome, loteId, created: new Date().toISOString() });
+        saveDB(); showToast('✅ SubLote adicionado'); switchPanel('products');
+      }catch(e){ console.error('addSubLote error', e); alert('Erro ao adicionar sublote'); }
+    }
+
+    function addMarca(){
+      try{
+        const nome = (document.getElementById('nomeMarca')||{}).value.trim();
+        const desc = (document.getElementById('descMarca')||{}).value || '';
+        if(!nome) return alert('Nome da marca obrigatório.');
+        db.marcas.push({ id: uid('M'), nome, desc, created: new Date().toISOString() });
+        saveDB(); showToast('✅ Marca adicionada'); switchPanel('products');
+      }catch(e){ console.error('addMarca error', e); alert('Erro ao adicionar marca'); }
+    }
+
+    // venda (removida lógica de fardo)
+    function atualizarSellInfo(){
+      const sel = document.getElementById('sellProduto');
+      const info = document.getElementById('sellInfo');
+      const preco = document.getElementById('sellPreco');
+      if(!sel) return;
+      const pid = sel.value;
+      const p = db.produtos.find(x=>x.id===pid);
+      if(p){
+        info.textContent = `Disponível: ${p.qtd||0} • Marca: ${(db.marcas.find(m=>m.id===p.marcaId)||{}).nome||'-'} • Lote: ${p.loteId||'-'}`;
+        if(!preco.value) preco.value = (p.custo||0).toFixed(2);
+      } else {
+        info.textContent = '';
+        if(!preco.value) preco.value = '';
+      }
+    }
+
+    function venderProduto(){
+      try{
+        const prodId = (document.getElementById('sellProduto')||{}).value || null;
+        const qtd = parseInt((document.getElementById('sellQtd')||{}).value || 1,10) || 1;
+        const preco = parseFloat((document.getElementById('sellPreco')||{}).value || 0);
+        if(!prodId) return alert('Selecione o produto.');
+        if(qtd <= 0) return alert('Quantidade inválida.');
+        if(isNaN(preco)) return alert('Preço inválido.');
+
+        const p = db.produtos.find(x=>x.id===prodId);
+        if(!p) return alert('Produto não encontrado.');
+        const disponivel = p.qtd || 0;
+        if(disponivel < qtd) return alert(`Quantidade insuficiente. Disponível: ${disponivel}`);
+
+        // ajustar quantidade
+        p.qtd = (p.qtd||0) - qtd;
+        if(p.qtd <= 0){
+          // remove produto caso zerado
+          db.produtos = db.produtos.filter(x=> x.id !== p.id);
+        }
+
+        // registrar venda
+        const venda = { id: uid('V'), produtoId: p.id, nome: p.nome, qtd, unitPrice: preco, total: +(preco*qtd).toFixed(2), date: new Date().toISOString() };
+        db.vendas.push(venda);
+        saveDB();
+        showToast('✅ Venda registrada');
+        renderSellHistory();
+        document.getElementById('sellQtd').value = '1';
+        atualizarSellInfo();
+      }catch(e){ console.error('venderProduto error', e); alert('Erro ao registrar venda'); }
+    }
+
+    function renderSellHistory(){
+      const el = document.getElementById('sellHistory');
+      if(!el) return;
+      const last = db.vendas.slice(-10).reverse();
+      if(last.length === 0) el.innerHTML = '<div class="small-muted">Nenhuma venda registrada</div>';
+      else el.innerHTML = last.map(v=> `<div style="padding:6px;border-bottom:1px solid rgba(255,255,255,0.03)">${new Date(v.date).toLocaleString()} — ${v.nome} • ${v.qtd} uni • R$ ${v.total.toFixed(2)}</div>`).join('');
+    }
+
+    // render / selects (sem fardo)
+    function updateSelects(){
+      const selectL = document.getElementById('produtoLote');
+      const selectS = document.getElementById('produtoSub');
+      const selLotePai = document.getElementById('selectLotePai');
+      const selMarca = document.getElementById('produtoMarca');
+      const sellProduto = document.getElementById('sellProduto');
+
+      if(selectL) selectL.innerHTML = '<option value="">-- nenhum --</option>' + db.lotes.map(l=>`<option value="${l.id}">${l.nome}</option>`).join('');
+      if(selectS) selectS.innerHTML = '<option value="">-- nenhum --</option>' + db.sublotes.map(s=>`<option value="${s.id}">${s.nome}</option>`).join('');
+      if(selLotePai) selLotePai.innerHTML = '<option value="">-- selecione --</option>' + db.lotes.map(l=>`<option value="${l.id}">${l.nome}</option>`).join('');
+      if(selMarca) selMarca.innerHTML = '<option value="">-- nenhuma --</option>' + db.marcas.map(m=>`<option value="${m.id}">${m.nome}</option>`).join('');
+      if(sellProduto) sellProduto.innerHTML = '<option value="">-- selecione produto --</option>' + db.produtos.map(p=>`<option value="${p.id}">${p.nome} — ${p.barcode||'-'} • ${p.qtd||0} uni</option>`).join('');
+    }
+
+    function renderAll(){
+      updateSelects();
+      const filtroEl = document.getElementById('filtroBusca');
+      const filtro = filtroEl && filtroEl.value ? filtroEl.value.toLowerCase() : '';
+      const tipo = (document.getElementById('filtroTipo')||{}).value || 'all';
+      const out = document.getElementById('listaGeral');
+      if(!out) return;
+      out.innerHTML = '';
+
+      if(tipo === 'all' || tipo === 'produto'){
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<h3 style="color:var(--bee)">Produtos</h3>`;
+        const prods = db.produtos.filter(p => {
+          if(!filtro) return true;
+          return (p.nome||'').toLowerCase().includes(filtro) || (p.barcode||'').toLowerCase().includes(filtro);
+        });
+        if(prods.length === 0) wrap.innerHTML += `<div class="small-muted">Nenhum produto encontrado</div>`;
+        prods.forEach(p=>{
+          const marca = db.marcas.find(m=>m.id===p.marcaId);
+          wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.03)"><div style="display:flex;justify-content:space-between"><div><div style="font-weight:800">${p.nome}</div><div class="small-muted" style="font-size:13px">${marca ? marca.nome + ' • ' : ''}${p.barcode||'-'} • R$${(p.custo||0).toFixed(2)}</div></div><div style="text-align:right"><div style="font-weight:800">${p.qtd||0} uni</div><div class="small-muted" style="font-size:12px">${p.created?new Date(p.created).toLocaleString():''}</div></div></div></div>`;
+        });
+        out.appendChild(wrap);
+      }
+
+      if(tipo === 'all' || tipo === 'lote'){
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<h3 style="color:var(--bee)">Lotes</h3>`;
+        if(db.lotes.length === 0) wrap.innerHTML += `<div class="small-muted">Nenhum lote cadastrado</div>`;
+        db.lotes.forEach(l=>{ wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.03)"><div style="font-weight:800">${l.nome}</div><div class="small-muted">Quantidade: ${l.qtd} • Códigos restantes: ${l.codigos?l.codigos.length:0}</div></div>` });
+        out.appendChild(wrap);
+      }
+
+      if(tipo === 'all' || tipo === 'sublote'){
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<h3 style="color:var(--bee)">SubLotes</h3>`;
+        if(db.sublotes.length === 0) wrap.innerHTML += `<div class="small-muted">Nenhum sublote cadastrado</div>`;
+        db.sublotes.forEach(s=>{ const parent = db.lotes.find(l=>l.id===s.loteId)||{}; wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.03)">${s.nome} <div class="small-muted" style="display:inline-block;margin-left:8px">${parent.nome||'(independente)'}</div></div>` });
+        out.appendChild(wrap);
+      }
+    }
+
+    // Scanner
+    function onDetected(result){ if(!result || !result.codeResult) return; const code = result.codeResult.code; const b = document.getElementById('barcodeInput'); if(b) b.value = code; showToast('Código lido: '+code); stopScanner(); }
+    function startScanner(){
+      if(scanning) return;
+      const target = document.getElementById('scannerTarget');
+      if(!target) return;
+      try{
+        Quagga.init({
+          inputStream: { name:'Live', type:'LiveStream', target: target, constraints:{ facingMode:'environment' } },
+          decoder: { readers: ['ean_reader','code_128_reader','upc_reader'] },
+          locate: true
+        }, err => {
+          if(err){ console.error(err); showToast('Erro ao iniciar scanner'); return; }
+          Quagga.start(); scanning = true; showToast('📷 Scanner ativo');
+        });
+        if(typeof Quagga.onDetected === 'function') Quagga.onDetected(onDetected);
+      }catch(e){ console.error(e); }
+    }
+    function stopScanner(){
+      try{ if(typeof Quagga.offDetected === 'function') Quagga.offDetected(onDetected); }catch(e){}
+      try{ Quagga.stop(); }catch(e){}
+      scanning = false;
+      const preview = document.getElementById('scannerPreview'); if(preview) preview.classList.add('hidden');
+      showToast('Scanner parado',800);
+    }
+
+    // Clear all data (requires password "2Bee")
+    function clearAllData(){
+      const senha = prompt('Informe a senha para apagar TODOS os dados:');
+      if(senha === null) return;
+      if(senha !== '2Bee'){ alert('Senha incorreta.'); return; }
+      if(!confirm('ATENÇÃO: Isso apagará permanentemente TODOS os dados. Continuar?')) return;
+      db = { fardos: [], lotes: [], sublotes: [], produtos: [], vendas: [], marcas: [] };
+      saveDB(); showToast('🧹 Todos os dados foram apagados', 1600);
+    }
+
+    // finance / report (ajustado)
+    function atualizarFinanceiro(){
+      const gasto = db.produtos.reduce((s,p)=> s + ((p.custo||0) * (p.qtd||0)), 0);
+      const receita = db.vendas.reduce((s,v)=> s + (v.total||0), 0);
+      const el = document.getElementById('financeResumo');
+      if(el) el.innerHTML = `<div>Gasto em estoque: <b>R$ ${gasto.toFixed(2)}</b></div><div style="margin-top:6px">Receita: <b>R$ ${receita.toFixed(2)}</b></div><div style="margin-top:6px">Lucro bruto: <b>R$ ${(receita-gasto).toFixed(2)}</b></div>`;
+      drawFinanceChart();
+    }
+    function drawFinanceChart(){
+      const canvas = document.getElementById('financeChart');
+      if(!canvas || typeof Chart === 'undefined') return;
+      const gasto = db.produtos.reduce((s,p)=> s + ((p.custo||0) * (p.qtd||0)), 0);
+      const receita = db.vendas.reduce((s,v)=> s + (v.total||0), 0);
+      const data = { labels: ['Gasto','Receita'], datasets: [{ data: [gasto, receita], backgroundColor: ['#ff7a7a','#7aff7a'] }] };
+      if(financeChart){ financeChart.data = data; financeChart.update(); return; }
+      financeChart = new Chart(canvas, {
+        type: 'pie',
+        data,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#fff' } },
+            tooltip: { callbacks: { label: ctx=> `${ctx.label}: R$ ${ctx.raw.toFixed(2)}` } }
+          }
+        }
+      });
+    }
+
+    // panels (sem fardo)
+    function switchPanel(panel){
+      const mapping = {
+        products: 'contentProducts',
+        add: 'contentAdd',
+        sell: 'contentSell',
+        addLote: 'contentAddLote',
+        addSub: 'contentAddSub',
+        addMarca: 'contentAddMarca',
+        finance: 'contentFinance',
+        report: 'contentReport'
+      };
+      Object.values(mapping).forEach(id => { const el=document.getElementById(id); if(el) el.classList.add('hidden'); });
+      Object.keys(mapping).forEach(key => { const btn=document.getElementById('btn' + (key.charAt(0).toUpperCase()+key.slice(1))); if(btn) btn.classList.remove('active'); });
+      const targetId = mapping[panel];
+      if(targetId){
+        const el = document.getElementById(targetId);
+        if(el) el.classList.remove('hidden');
+        const btn = document.querySelector(`#navButtons button[data-panel="${panel}"]`);
+        if(btn) btn.classList.add('active');
+      }
+      if(panel === 'products') renderAll();
+      if(['add','addLote','addSub','sell'].includes(panel)) { updateSelects(); if(panel === 'sell'){ atualizarSellInfo(); renderSellHistory(); } }
+      if(panel === 'finance') atualizarFinanceiro();
+    }
+
+    // auth
+    function handleLogin(){
+      const user = (document.getElementById('login-username')||{}).value || '';
+      const pass = (document.getElementById('login-password')||{}).value || '';
+      if(user === '2B' && pass === '2Bee'){
+        document.getElementById('login-screen').classList.add('hidden'); document.getElementById('main-panel').classList.remove('hidden');
+        renderAll(); updateSelects(); atualizarFinanceiro(); switchPanel('products');
+      } else { document.getElementById('login-error').style.display = 'block'; }
+    }
+
+    // Init + listeners
+    document.addEventListener('DOMContentLoaded', ()=>{
+      document.getElementById('login-screen').classList.remove('hidden'); document.getElementById('main-panel').classList.add('hidden');
+
+      document.getElementById('btnEntrar')?.addEventListener('click', handleLogin);
+      document.getElementById('btnDemo')?.addEventListener('click', ()=>{ demoSeed(); });
+      document.getElementById('btnSair')?.addEventListener('click', ()=>{ document.getElementById('login-screen').classList.remove('hidden'); document.getElementById('main-panel').classList.add('hidden'); });
+
+      document.querySelectorAll('#navButtons button[data-panel]').forEach(b=>{ b.addEventListener('click', ()=> switchPanel(b.dataset.panel) ); });
+      document.getElementById('btnClear')?.addEventListener('click', clearAllData);
+
+      document.getElementById('btnAddProduto')?.addEventListener('click', addProduto);
+      document.getElementById('btnAddLoteConfirm')?.addEventListener('click', addLote);
+      document.getElementById('btnAddSubConfirm')?.addEventListener('click', addSubLote);
+      document.getElementById('btnAddMarcaConfirm')?.addEventListener('click', addMarca);
+      document.getElementById('btnGerarRel')?.addEventListener('click', gerarRelatorio);
+      document.getElementById('btnFiltrar')?.addEventListener('click', renderAll);
+
+      document.getElementById('openScannerBtn')?.addEventListener('click', ()=>{
+        const preview = document.getElementById('scannerPreview'); if(!preview) return;
+        preview.classList.toggle('hidden');
+        if(!preview.classList.contains('hidden')) startScanner(); else stopScanner();
+      });
+
+      document.getElementById('btnConfirmSell')?.addEventListener('click', venderProduto);
+      document.getElementById('btnCancelSell')?.addEventListener('click', ()=> switchPanel('products'));
+      document.getElementById('sellProduto')?.addEventListener('change', atualizarSellInfo);
+      document.getElementById('sellQtd')?.addEventListener('input', atualizarSellInfo);
+
+      updateSelects(); renderAll(); atualizarFinanceiro();
+    });
+
+    // demo + report (ajustado para sem fardos)
+    function demoSeed(){
+      if(db.produtos.length || db.lotes.length) { alert('Demo já inicializado'); return; }
+      const marca = { id: uid('M'), nome: 'Marca Demo', desc: 'Exemplo', created: new Date().toISOString() };
+      db.marcas.push(marca);
+      const l1 = { id: uid('L'), nome: 'Lote Demo 12x1L', qtd:12, codigos: Array.from({length:12}).map((_,i)=>`C${String(i+1).padStart(3,'0')}`), created: new Date().toISOString() };
+      db.lotes.push(l1);
+      db.sublotes.push({ id: uid('S'), nome: 'Integral', loteId: l1.id, created: new Date().toISOString() });
+      l1.codigos.forEach(code => db.produtos.push({ id: uid('P'), nome: 'Leite UHT 1L', marcaId: marca.id, barcode: code, validade: null, custo: 2.5, qtd: 1, loteId: l1.id, subId: db.sublotes[0].id, created: new Date().toISOString() }));
+      saveDB(); showToast('Demo iniciado'); document.getElementById('login-screen').classList.add('hidden'); document.getElementById('main-panel').classList.remove('hidden'); switchPanel('products');
+    }
+
+    function gerarRelatorio(){
+      let out = 'RELATÓRIO BeeWMS — ' + new Date().toLocaleString() + '\n\n';
+      out += `Lotes:${db.lotes.length} | SubLotes:${db.sublotes.length} | Produtos:${db.produtos.length} | Vendas:${db.vendas.length} | Marcas:${db.marcas.length}\n\n`;
+      out += '\nMarcas:\n';
+      db.marcas.forEach(m=> out += ` - ${m.nome} • ${m.desc||''}\n`);
+      out += '\nProdutos (amostra):\n';
+      db.produtos.slice(0,200).forEach(p=> out += `${p.nome} — Qtd:${p.qtd} — Barcode:${p.barcode||'-'} — Marca:${(db.marcas.find(m=>m.id===p.marcaId)||{}).nome||'-'} — Lote:${p.loteId||'-'} — Val:${p.validade||'-'}\n`);
+      out += '\nVendas (últimas 200):\n';
+      db.vendas.slice(-200).forEach(v=> out += `${new Date(v.date).toLocaleString()} • ${v.nome} • ${v.qtd} uni • R$ ${v.total.toFixed(2)}\n`);
+      const w = window.open('','_blank');
+      if(w){ w.document.title = 'Relatório BeeWMS'; w.document.body.innerHTML = `<pre style="white-space:pre-wrap;font-family:monospace">${out}</pre>`; }
+    }
+
+    // expose (útil para debug)
+    window.db = db;
+    window.saveDB = saveDB;
+    window.switchPanel = switchPanel;
+    window.addProduto = addProduto;
+    window.addLote = addLote;
+    window.addSubLote = addSubLote;
+    window.addMarca = addMarca;
+    window.clearAllData = clearAllData;
+  </script>
+</body>
+</html>
+```// filepath: c:\Users\PEDROGABRIELRODRIGUE\Desktop\2C\HTML\HTML\index.html
+// ...existing code...
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BeeWMS — Painel</title>
+  <script src="https://unpkg.com/quagga@0.12.1/dist/quagga.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{--bg:#0b0b0b;--card:#111;--muted:#a8a8a8;--bee:#f6c84c;--gold:#d9a404}
+    *{box-sizing:border-box;font-family:Inter,Segoe UI,Arial,sans-serif}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#050505 0%,#0e0e0e 60%);color:#fff}
+    header{display:flex;align-items:center;gap:16px;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.04)}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--bee),var(--gold));display:flex;align-items:center;justify-content:center;color:#111;font-weight:900}
+    .container{display:grid;grid-template-columns:320px 1fr;gap:18px;padding:18px}
+    .card{background:linear-gradient(180deg,var(--card),#0b0b0b);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.03)}
+    .nav-buttons{display:flex;flex-direction:column;gap:8px}
+    .nav-buttons button{padding:10px;border-radius:8px;text-align:left;font-weight:800;cursor:pointer;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--bee)}
+    .nav-buttons button.active{background:linear-gradient(90deg,var(--bee),var(--gold));color:#111;border:0}
+    .nav-buttons button.danger{border-color:rgba(255,80,80,0.2);color:#ff9a9a}
+    input,select,textarea,button{width:100%;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.06);color:#fff}
+    .small-muted{font-size:13px;color:var(--muted);margin-top:8px}
+    .list-area{max-height:calc(100vh - 240px);overflow:auto;margin-top:8px}
+    .hidden{display:none !important}
+    .content-panel{min-height:280px}
+    @media (max-width:900px){.container{grid-template-columns:1fr;padding:12px}}
+    /* gráfico um pouco menor, mas maior que antes */
+    .chart-wrapper{width:100%;height:150px;position:relative}
+  </style>
+</head>
+<body>
+  <div id="login-screen" style="min-height:100vh;display:flex;align-items:center;justify-content:center">
+    <div class="card" style="width:360px">
+      <h2 style="text-align:center">🐝 BeeWMS — Login</h2>
+      <label>Login</label>
+      <input id="login-username" placeholder="Usuário (ex: 2B)" />
+      <label>Senha</label>
+      <input id="login-password" type="password" placeholder="Senha (ex: 2Bee)" />
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="btnEntrar" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111;font-weight:800">Entrar</button>
+        <button id="btnDemo" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)">Demo</button>
+      </div>
+      <div id="login-error" class="small-muted" style="color:#ff7070;display:none;margin-top:8px">Login ou senha incorretos!</div>
+      <div class="small-muted" style="margin-top:8px">Usuário: <b>2B</b> • Senha: <b>2Bee</b></div>
+    </div>
+  </div>
+
+  <div id="main-panel" class="hidden">
+    <header>
+      <div class="logo">🐝</div>
+      <div style="flex:1">
+        <h1 style="margin:0">BeeWMS</h1>
+        <div class="small-muted">Clique em uma ação à esquerda — o painel direito mostra somente o necessário</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="btnSair" style="border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:8px;color:var(--bee)">Sair</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <aside>
+        <div class="card" style="position:sticky;top:18px">
+          <h3 style="margin:0 0 8px 0;color:var(--bee)">Ações</h3>
+          <div class="nav-buttons" id="navButtons">
+            <button id="btnProducts" data-panel="products">Produtos (lista)</button>
+            <button id="btnAdd" data-panel="add">Adicionar produto</button>
+            <button id="btnSell" data-panel="sell">Vender produto</button>
+            <button id="btnAddLote" data-panel="addLote">Adicionar lote</button>
+            <button id="btnAddSub" data-panel="addSub">Adicionar sublote</button>
+            <button id="btnAddMarca" data-panel="addMarca">Adicionar marca</button>
+            <button id="btnFinance" data-panel="finance">Financeiro</button>
+            <button id="btnReport" data-panel="report">Relatório</button>
+            <button id="btnClear" class="danger">Limpar dados (apagar tudo)</button>
+          </div>
+          <div class="small-muted">Cada botão mostra apenas o conteúdo necessário no painel direito.</div>
+        </div>
+      </aside>
+
+      <main>
+        <!-- Products -->
+        <div id="contentProducts" class="card content-panel">
+          <h2>📦 Produtos</h2>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+            <input id="filtroBusca" placeholder="Buscar por nome ou barcode..." />
+            <select id="filtroTipo">
+              <option value="all">Todos</option>
+              <option value="produto">Produtos</option>
+              <option value="lote">Lotes</option>
+              <option value="sublote">SubLotes</option>
+            </select>
+            <button id="btnFiltrar" style="width:auto;padding:8px;border-radius:8px">Filtrar</button>
+          </div>
+          <div class="list-area" id="listaGeral"></div>
+        </div>
+
+        <!-- Add Product -->
+        <div id="contentAdd" class="card content-panel hidden">
+          <h2>➕ Adicionar Produto</h2>
+          <label>Nome do Produto</label>
+          <input id="nomeProduto" placeholder="Ex: Leite UHT 1L" />
+          <label>Marca</label>
+          <select id="produtoMarca"></select>
+          <label>Código de Barras (único)</label>
+          <input id="barcodeInput" placeholder="7891234567890" />
+          <label>Validade</label>
+          <input id="validadeProduto" type="date" />
+          <label>Custo (R$)</label>
+          <input id="custoProduto" type="number" step="0.01" />
+          <label>Quantidade</label>
+          <input id="qtdProduto" type="number" value="1" />
+          <label>Lote</label>
+          <select id="produtoLote"></select>
+          <label>SubLote</label>
+          <select id="produtoSub"></select>
+
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddProduto" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar</button>
+            <button id="openScannerBtn" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)" type="button">Abrir Scanner</button>
+          </div>
+          <div id="scannerPreview" class="hidden" style="margin-top:10px"><div id="scannerTarget" style="width:100%;height:220px;border-radius:8px;overflow:hidden"></div></div>
+        </div>
+
+        <!-- Sell Product -->
+        <div id="contentSell" class="card content-panel hidden">
+          <h2>💸 Vender Produto</h2>
+          <label>Produto</label>
+          <select id="sellProduto"></select>
+          <label>Quantidade</label>
+          <input id="sellQtd" type="number" value="1" min="1" />
+          <label>Preço unitário (R$)</label>
+          <input id="sellPreco" type="number" step="0.01" />
+          <div class="small-muted" id="sellInfo" style="margin-top:6px"></div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnConfirmSell" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Confirmar Venda</button>
+            <button id="btnCancelSell" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)" type="button">Cancelar</button>
+          </div>
+          <div style="margin-top:12px">
+            <h4 style="margin:6px 0;color:var(--bee)">Últimas vendas</h4>
+            <div id="sellHistory" class="small-muted"></div>
+          </div>
+        </div>
+
+        <!-- Add Lote (sem fardo) -->
+        <div id="contentAddLote" class="card content-panel hidden">
+          <h2>📦 Adicionar Lote</h2>
+          <label>Nome do Lote</label>
+          <input id="nomeLote" placeholder="Ex: Caixa 12x1L" />
+          <label>Quantidade (itens no lote)</label>
+          <input id="qtdLote" type="number" value="1" />
+          <label>Gerar códigos automaticamente?</label>
+          <select id="gerarCodigos"><option value="yes">Sim</option><option value="no">Não</option></select>
+          <label>Códigos (uma linha por código) — opcional</label>
+          <textarea id="codigosLote" placeholder="cada código em uma linha"></textarea>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddLoteConfirm" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar Lote</button>
+          </div>
+        </div>
+
+        <!-- Add SubLote -->
+        <div id="contentAddSub" class="card content-panel hidden">
+          <h2>📦 Adicionar SubLote</h2>
+          <label>Nome do SubLote</label>
+          <input id="nomeSubLote" placeholder="Ex: Integral / Desnatado" />
+          <label>Lote Pai</label>
+          <select id="selectLotePai"></select>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddSubConfirm" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar SubLote</button>
+          </div>
+        </div>
+
+        <!-- Add Marca -->
+        <div id="contentAddMarca" class="card content-panel hidden">
+          <h2>🏷️ Adicionar Marca</h2>
+          <label>Nome da Marca</label>
+          <input id="nomeMarca" placeholder="Ex: Marca X" />
+          <label>Descrição (opcional)</label>
+          <input id="descMarca" placeholder="Descrição" />
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnAddMarcaConfirm" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Adicionar Marca</button>
+          </div>
+        </div>
+
+        <!-- Finance -->
+        <div id="contentFinance" class="card content-panel hidden">
+          <h2>📊 Financeiro</h2>
+          <div id="financeResumo" class="small-muted">Carregando resumo...</div>
+          <div class="chart-wrapper">
+            <canvas id="financeChart" style="width:100%;height:150px"></canvas>
+          </div>
+        </div>
+
+        <!-- Report -->
+        <div id="contentReport" class="card content-panel hidden">
+          <h2>🧾 Relatório</h2>
+          <div class="small-muted">Clique para gerar relatório completo.</div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnGerarRel" style="background:linear-gradient(90deg,var(--bee),var(--gold));border:0;color:#111">Gerar Relatório</button>
+            <button onclick="window.print()" style="border:1px solid rgba(255,255,255,0.06);color:var(--bee)">Imprimir</button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast" class="hidden" style="position:fixed;right:18px;bottom:18px;background:linear-gradient(90deg,var(--bee),var(--gold));color:#111;padding:10px 14px;border-radius:10px;font-weight:800"></div>
+  </div>
+
+  <script>
+    constKEY = 'beewms_v7';
+    letdb = loadDB();
+    letfinanceChart = null;
+    letscanning = false;
+
+    function loadDB(){
+      const raw = localStorage.getItem(KEY);
+      if(raw) try { return JSON.parse(raw); } catch(e){ console.error('loadDB parse error',e); }
+      // mantemos fardos no objeto por compatibilidade, mas não são usados
+      return { fardos: [], lotes: [], sublotes: [], produtos: [], vendas: [], marcas: [] };
+    }
+    function saveDB(){
+      try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ console.error('saveDB error', e); }
+      renderAll();
+      updateSelects();
+      atualizarFinanceiro();
+      showToast('💾 Dados salvos');
+    }
+    function showToast(text, ms=1200){
+      const t = document.getElementById('toast'); if(!t) return;
+      t.textContent = text; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(()=> t.classList.add('hidden'), ms);
+    }
+
+    function uid(prefix='ID'){ return prefix + Date.now().toString(36) + Math.floor(Math.random()*9999).toString(36); }
+
+    // produto (sem fardo)
+    function addProduto(){
+      try{
+        const nome = (document.getElementById('nomeProduto')||{}).value.trim();
+        const marcaId = (document.getElementById('produtoMarca')||{}).value || null;
+        const barcode = (document.getElementById('barcodeInput')||{}).value.trim();
+        const validade = (document.getElementById('validadeProduto')||{}).value || null;
+        const custo = parseFloat((document.getElementById('custoProduto')||{}).value || 0);
+        const qtd = parseInt((document.getElementById('qtdProduto')||{}).value || 1, 10) || 1;
+        const loteId = (document.getElementById('produtoLote')||{}).value || null;
+        const subId = (document.getElementById('produtoSub')||{}).value || null;
+
+        if(!nome) return alert('Nome do produto obrigatório.');
+        if(isNaN(custo)) return alert('Custo inválido.');
+
+        if(barcode){
+          const existe = db.produtos.find(p => p.barcode === barcode);
+          if(existe){
+            existe.qtd = (existe.qtd||0) + qtd;
+            saveDB(); showToast('🔄 Quantidade atualizada'); resetProdutoForm(); return;
+          }
+        }
+
+        if(qtd > 1 && !barcode){
+          for(let i=0;i<qtd;i++){
+            db.produtos.push({ id: uid('P'), nome, marcaId, barcode: uid('BC'), validade, custo, qtd:1, loteId, subId, created: new Date().toISOString() });
+          }
+        } else {
+          db.produtos.push({ id: uid('P'), nome, marcaId, barcode: barcode||null, validade, custo, qtd, loteId, subId, created: new Date().toISOString() });
+        }
+
+        if(loteId){
+          const lote = db.lotes.find(l => l.id === loteId);
+          if(lote && Array.isArray(lote.codigos)){
+            for(let i=0;i<qtd;i++) if(lote.codigos.length) lote.codigos.shift();
+          }
+        }
+
+        saveDB(); resetProdutoForm();
+      }catch(e){ console.error('addProduto error', e); alert('Erro ao adicionar produto (veja console)'); }
+    }
+    function resetProdutoForm(){
+      ['nomeProduto','barcodeInput','validadeProduto','custoProduto','qtdProduto','produtoLote','produtoSub','produtoMarca'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value = ''; });
+      const sp = document.getElementById('scannerPreview'); if(sp) sp.classList.add('hidden');
+    }
+
+    function addLote(){
+      try{
+        const nome = (document.getElementById('nomeLote')||{}).value.trim();
+        const qtd = parseInt((document.getElementById('qtdLote')||{}).value || 1,10) || 1;
+        const gerar = (document.getElementById('gerarCodigos')||{}).value || 'yes';
+        const codigosTxt = (document.getElementById('codigosLote')||{}).value || '';
+        if(!nome) return alert('Nome do lote obrigatório.');
+        const codigos = [];
+        if(gerar === 'yes'){
+          const base = uid('L2');
+          for(let i=0;i<qtd;i++) codigos.push(`${base}-C-${Date.now().toString(36)}-${i}`);
+        } else {
+          codigosTxt.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,qtd).forEach(c=>codigos.push(c));
+        }
+        db.lotes.push({ id: uid('L'), nome, qtd, codigos, created: new Date().toISOString() });
+        saveDB(); showToast('✅ Lote adicionado'); switchPanel('products');
+      }catch(e){ console.error('addLote error', e); alert('Erro ao adicionar lote'); }
+    }
+
+    function addSubLote(){
+      try{
+        const nome = (document.getElementById('nomeSubLote')||{}).value.trim();
+        const loteId = (document.getElementById('selectLotePai')||{}).value || null;
+        if(!nome) return alert('Nome do sublote obrigatório.');
+        if(!loteId) return alert('Selecione o lote pai.');
+        db.sublotes.push({ id: uid('S'), nome, loteId, created: new Date().toISOString() });
+        saveDB(); showToast('✅ SubLote adicionado'); switchPanel('products');
+      }catch(e){ console.error('addSubLote error', e); alert('Erro ao adicionar sublote'); }
+    }
+
+    function addMarca(){
+      try{
+        const nome = (document.getElementById('nomeMarca')||{}).value.trim();
+        const desc = (document.getElementById('descMarca')||{}).value || '';
+        if(!nome) return alert('Nome da marca obrigatório.');
+        db.marcas.push({ id: uid('M'), nome, desc, created: new Date().toISOString() });
+        saveDB(); showToast('✅ Marca adicionada'); switchPanel('products');
+      }catch(e){ console.error('addMarca error', e); alert('Erro ao adicionar marca'); }
+    }
+
+    // venda (removida lógica de fardo)
+    function atualizarSellInfo(){
+      const sel = document.getElementById('sellProduto');
+      const info = document.getElementById('sellInfo');
+      const preco = document.getElementById('sellPreco');
+      if(!sel) return;
+      const pid = sel.value;
+      const p = db.produtos.find(x=>x.id===pid);
+      if(p){
+        info.textContent = `Disponível: ${p.qtd||0} • Marca: ${(db.marcas.find(m=>m.id===p.marcaId)||{}).nome||'-'} • Lote: ${p.loteId||'-'}`;
+        if(!preco.value) preco.value = (p.custo||0).toFixed(2);
+      } else {
+        info.textContent = '';
+        if(!preco.value) preco.value = '';
+      }
+    }
+
+    function venderProduto(){
+      try{
+        const prodId = (document.getElementById('sellProduto')||{}).value || null;
+        const qtd = parseInt((document.getElementById('sellQtd')||{}).value || 1,10) || 1;
+        const preco = parseFloat((document.getElementById('sellPreco')||{}).value || 0);
+        if(!prodId) return alert('Selecione o produto.');
+        if(qtd <= 0) return alert('Quantidade inválida.');
+        if(isNaN(preco)) return alert('Preço inválido.');
+
+        const p = db.produtos.find(x=>x.id===prodId);
+        if(!p) return alert('Produto não encontrado.');
+        const disponivel = p.qtd || 0;
+        if(disponivel < qtd) return alert(`Quantidade insuficiente. Disponível: ${disponivel}`);
+
+        // ajustar quantidade
+        p.qtd = (p.qtd||0) - qtd;
+        if(p.qtd <= 0){
+          // remove produto caso zerado
+          db.produtos = db.produtos.filter(x=> x.id !== p.id);
+        }
+
+        // registrar venda
+        const venda = { id: uid('V'), produtoId: p.id, nome: p.nome, qtd, unitPrice: preco, total: +(preco*qtd).toFixed(2), date: new Date().toISOString() };
+        db.vendas.push(venda);
+        saveDB();
+        showToast('✅ Venda registrada');
+        renderSellHistory();
+        document.getElementById('sellQtd').value = '1';
+        atualizarSellInfo();
+      }catch(e){ console.error('venderProduto error', e); alert('Erro ao registrar venda'); }
+    }
+
+    function renderSellHistory(){
+      const el = document.getElementById('sellHistory');
+      if(!el) return;
+      const last = db.vendas.slice(-10).reverse();
+      if(last.length === 0) el.innerHTML = '<div class="small-muted">Nenhuma venda registrada</div>';
+      else el.innerHTML = last.map(v=> `<div style="padding:6px;border-bottom:1px solid rgba(255,255,255,0.03)">${new Date(v.date).toLocaleString()} — ${v.nome} • ${v.qtd} uni • R$ ${v.total.toFixed(2)}</div>`).join('');
+    }
+
+    // render / selects (sem fardo)
+    function updateSelects(){
+      const selectL = document.getElementById('produtoLote');
+      const selectS = document.getElementById('produtoSub');
+      const selLotePai = document.getElementById('selectLotePai');
+      const selMarca = document.getElementById('produtoMarca');
+      const sellProduto = document.getElementById('sellProduto');
+
+      if(selectL) selectL.innerHTML = '<option value="">-- nenhum --</option>' + db.lotes.map(l=>`<option value="${l.id}">${l.nome}</option>`).join('');
+      if(selectS) selectS.innerHTML = '<option value="">-- nenhum --</option>' + db.sublotes.map(s=>`<option value="${s.id}">${s.nome}</option>`).join('');
+      if(selLotePai) selLotePai.innerHTML = '<option value="">-- selecione --</option>' + db.lotes.map(l=>`<option value="${l.id}">${l.nome}</option>`).join('');
+      if(selMarca) selMarca.innerHTML = '<option value="">-- nenhuma --</option>' + db.marcas.map(m=>`<option value="${m.id}">${m.nome}</option>`).join('');
+      if(sellProduto) sellProduto.innerHTML = '<option value="">-- selecione produto --</option>' + db.produtos.map(p=>`<option value="${p.id}">${p.nome} — ${p.barcode||'-'} • ${p.qtd||0} uni</option>`).join('');
+    }
+
+    function renderAll(){
+      updateSelects();
+      const filtroEl = document.getElementById('filtroBusca');
+      const filtro = filtroEl && filtroEl.value ? filtroEl.value.toLowerCase() : '';
+      const tipo = (document.getElementById('filtroTipo')||{}).value || 'all';
+      const out = document.getElementById('listaGeral');
+      if(!out) return;
+      out.innerHTML = '';
+
+      if(tipo === 'all' || tipo === 'produto'){
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<h3 style="color:var(--bee)">Produtos</h3>`;
+        const prods = db.produtos.filter(p => {
+          if(!filtro) return true;
+          return (p.nome||'').toLowerCase().includes(filtro) || (p.barcode||'').toLowerCase().includes(filtro);
+        });
+        if(prods.length === 0) wrap.innerHTML += `<div class="small-muted">Nenhum produto encontrado</div>`;
+        prods.forEach(p=>{
+          const marca = db.marcas.find(m=>m.id===p.marcaId);
+          wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.03)"><div style="display:flex;justify-content:space-between"><div><div style="font-weight:800">${p.nome}</div><div class="small-muted" style="font-size:13px">${marca ? marca.nome + ' • ' : ''}${p.barcode||'-'} • R$${(p.custo||0).toFixed(2)}</div></div><div style="text-align:right"><div style="font-weight:800">${p.qtd||0} uni</div><div class="small-muted" style="font-size:12px">${p.created?new Date(p.created).toLocaleString():''}</div></div></div></div>`;
+        });
+        out.appendChild(wrap);
+      }
+
+      if(tipo === 'all' || tipo === 'lote'){
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<h3 style="color:var(--bee)">Lotes</h3>`;
+        if(db.lotes.length === 0) wrap.innerHTML += `<div class="small-muted">Nenhum lote cadastrado</div>`;
+        db.lotes.forEach(l=>{ wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.03)"><div style="font-weight:800">${l.nome}</div><div class="small-muted">Quantidade: ${l.qtd} • Códigos restantes: ${l.codigos?l.codigos.length:0}</div></div>` });
+        out.appendChild(wrap);
+      }
+
+      if(tipo === 'all' || tipo === 'sublote'){
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<h3 style="color:var(--bee)">SubLotes</h3>`;
+        if(db.sublotes.length === 0) wrap.innerHTML += `<div class="small-muted">Nenhum sublote cadastrado</div>`;
+        db.sublotes.forEach(s=>{ const parent = db.lotes.find(l=>l.id===s.loteId)||{}; wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.03)">${s.nome} <div class="small-muted" style="display:inline-block;margin-left:8px">${parent.nome||'(independente)'}</div></div>` });
+        out.appendChild(wrap);
+      }
+    }
+
+    // Scanner
+    function onDetected(result){ if(!result || !result.codeResult) return; const code = result.codeResult.code; const b = document.getElementById('barcodeInput'); if(b) b.value = code; showToast('Código lido: '+code); stopScanner(); }
+    function startScanner(){
+      if(scanning) return;
+      const target = document.getElementById('scannerTarget');
+      if(!target) return;
+      try{
+        Quagga.init({
+          inputStream: { name:'Live', type:'LiveStream', target: target, constraints:{ facingMode:'environment' } },
+          decoder: { readers: ['ean_reader','code_128_reader','upc_reader'] },
+          locate: true
+        }, err => {
+          if(err){ console.error(err); showToast('Erro ao iniciar scanner'); return; }
+          Quagga.start(); scanning = true; showToast('📷 Scanner ativo');
+        });
+        if(typeof Quagga.onDetected === 'function') Quagga.onDetected(onDetected);
+      }catch(e){ console.error(e); }
+    }
+    function stopScanner(){
+      try{ if(typeof Quagga.offDetected === 'function') Quagga.offDetected(onDetected); }catch(e){}
+      try{ Quagga.stop(); }catch(e){}
+      scanning = false;
+      const preview = document.getElementById('scannerPreview'); if(preview) preview.classList.add('hidden');
+      showToast('Scanner parado',800);
+    }
+
+    // Clear all data (requires password "2Bee")
+    function clearAllData(){
+      const senha = prompt('Informe a senha para apagar TODOS os dados:');
+      if(senha === null) return;
+      if(senha !== '2Bee'){ alert('Senha incorreta.'); return; }
+      if(!confirm('ATENÇÃO: Isso apagará permanentemente TODOS os dados. Continuar?')) return;
+      db = { fardos: [], lotes: [], sublotes: [], produtos: [], vendas: [], marcas: [] };
+      saveDB(); showToast('🧹 Todos os dados foram apagados', 1600);
+    }
+
+    // finance / report (ajustado)
+    function atualizarFinanceiro(){
+      const gasto = db.produtos.reduce((s,p)=> s + ((p.custo||0) * (p.qtd||0)), 0);
+      const receita = db.vendas.reduce((s,v)=> s + (v.total||0), 0);
+      const el = document.getElementById('financeResumo');
+      if(el) el.innerHTML = `<div>Gasto em estoque: <b>R$ ${gasto.toFixed(2)}</b></div><div style="margin-top:6px">Receita: <b>R$ ${receita.toFixed(2)}</b></div><div style="margin-top:6px">Lucro bruto: <b>R$ ${(receita-gasto).toFixed(2)}</b></div>`;
+      drawFinanceChart();
+    }
+    function drawFinanceChart(){
+      const canvas = document.getElementById('financeChart');
+      if(!canvas || typeof Chart === 'undefined') return;
+      const gasto = db.produtos.reduce((s,p)=> s + ((p.custo||0) * (p.qtd||0)), 0);
+      const receita = db.vendas.reduce((s,v)=> s + (v.total||0), 0);
+      const data = { labels: ['Gasto','Receita'], datasets: [{ data: [gasto, receita], backgroundColor: ['#ff7a7a','#7aff7a'] }] };
+      if(financeChart){ financeChart.data = data; financeChart.update(); return; }
+      financeChart = new Chart(canvas, {
+        type: 'pie',
+        data,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#fff' } },
+            tooltip: { callbacks: { label: ctx=> `${ctx.label}: R$ ${ctx.raw.toFixed(2)}` } }
+          }
+        }
+      });
+    }
+
+    // panels (sem fardo)
+    function switchPanel(panel){
+      const mapping = {
+        products: 'contentProducts',
+        add: 'contentAdd',
+        sell: 'contentSell',
+        addLote: 'contentAddLote',
+        addSub: 'contentAddSub',
+        addMarca: 'contentAddMarca',
+        finance: 'contentFinance',
+        report: 'contentReport'
+      };
+      Object.values(mapping).forEach(id => { const el=document.getElementById(id); if(el) el.classList.add('hidden'); });
+      Object.keys(mapping).forEach(key => { const btn=document.getElementById('btn' + (key.charAt(0).toUpperCase()+key.slice(1))); if(btn) btn.classList.remove('active'); });
+      const targetId = mapping[panel];
+      if(targetId){
+        const el = document.getElementById(targetId);
+        if(el) el.classList.remove('hidden');
+        const btn = document.querySelector(`#navButtons button[data-panel="${panel}"]`);
+        if(btn) btn.classList.add('active');
+      }
+      if(panel === 'products') renderAll();
+      if(['add','addLote','addSub','sell'].includes(panel)) { updateSelects(); if(panel === 'sell'){ atualizarSellInfo(); renderSellHistory(); } }
+      if(panel === 'finance') atualizarFinanceiro();
+    }
+
+    // auth
+    function handleLogin(){
+      const user = (document.getElementById('login-username')||{}).value || '';
+      const pass = (document.getElementById('login-password')||{}).value || '';
+      if(user === '2B' && pass === '2Bee'){
+        document.getElementById('login-screen').classList.add('hidden'); document.getElementById('main-panel').classList.remove('hidden');
+        renderAll(); updateSelects(); atualizarFinanceiro(); switchPanel('products');
+      } else { document.getElementById('login-error').style.display = 'block'; }
+    }
+
+    // Init + listeners
+    document.addEventListener('DOMContentLoaded', ()=>{
+      document.getElementById('login-screen').classList.remove('hidden'); document.getElementById('main-panel').classList.add('hidden');
+
+      document.getElementById('btnEntrar')?.addEventListener('click', handleLogin);
+      document.getElementById('btnDemo')?.addEventListener('click', ()=>{ demoSeed(); });
+      document.getElementById('btnSair')?.addEventListener('click', ()=>{ document.getElementById('login-screen').classList.remove('hidden'); document.getElementById('main-panel').classList.add('hidden'); });
+
+      document.querySelectorAll('#navButtons button[data-panel]').forEach(b=>{ b.addEventListener('click', ()=> switchPanel(b.dataset.panel) ); });
+      document.getElementById('btnClear')?.addEventListener('click', clearAllData);
+
+      document.getElementById('btnAddProduto')?.addEventListener('click', addProduto);
+      document.getElementById('btnAddLoteConfirm')?.addEventListener('click', addLote);
+      document.getElementById('btnAddSubConfirm')?.addEventListener('click', addSubLote);
+      document.getElementById('btnAddMarcaConfirm')?.addEventListener('click', addMarca);
+      document.getElementById('btnGerarRel')?.addEventListener('click', gerarRelatorio);
+      document.getElementById('btnFiltrar')?.addEventListener('click', renderAll);
+
+      document.getElementById('openScannerBtn')?.addEventListener('click', ()=>{
+        const preview = document.getElementById('scannerPreview'); if(!preview) return;
+        preview.classList.toggle('hidden');
+        if(!preview.classList.contains('hidden')) startScanner(); else stopScanner();
+      });
+
+      document.getElementById('btnConfirmSell')?.addEventListener('click', venderProduto);
+      document.getElementById('btnCancelSell')?.addEventListener('click', ()=> switchPanel('products'));
+      document.getElementById('sellProduto')?.addEventListener('change', atualizarSellInfo);
+      document.getElementById('sellQtd')?.addEventListener('input', atualizarSellInfo);
+
+      updateSelects(); renderAll(); atualizarFinanceiro();
+    });
+
+    // demo + report (ajustado para sem fardos)
+    function demoSeed(){
+      if(db.produtos.length || db.lotes.length) { alert('Demo já inicializado'); return; }
+      const marca = { id: uid('M'), nome: 'Marca Demo', desc: 'Exemplo', created: new Date().toISOString() };
+      db.marcas.push(marca);
+      const l1 = { id: uid('L'), nome: 'Lote Demo 12x1L', qtd:12, codigos: Array.from({length:12}).map((_,i)=>`C${String(i+1).padStart(3,'0')}`), created: new Date().toISOString() };
+      db.lotes.push(l1);
+      db.sublotes.push({ id: uid('S'), nome: 'Integral', loteId: l1.id, created: new Date().toISOString() });
+      l1.codigos.forEach(code => db.produtos.push({ id: uid('P'), nome: 'Leite UHT 1L', marcaId: marca.id, barcode: code, validade: null, custo: 2.5, qtd: 1, loteId: l1.id, subId: db.sublotes[0].id, created: new Date().toISOString() }));
+      saveDB(); showToast('Demo iniciado'); document.getElementById('login-screen').classList.add('hidden'); document.getElementById('main-panel').classList.remove('hidden'); switchPanel('products');
+    }
+
+    function gerarRelatorio(){
+      let out = 'RELATÓRIO BeeWMS — ' + new Date().toLocaleString() + '\n\n';
+      out += `Lotes:${db.lotes.length} | SubLotes:${db.sublotes.length} | Produtos:${db.produtos.length} | Vendas:${db.vendas.length} | Marcas:${db.marcas.length}\n\n`;
+      out += '\nMarcas:\n';
+      db.marcas.forEach(m=> out += ` - ${m.nome} • ${m.desc||''}\n`);
+      out += '\nProdutos (amostra):\n';
+      db.produtos.slice(0,200).forEach(p=> out += `${p.nome} — Qtd:${p.qtd} — Barcode:${p.barcode||'-'} — Marca:${(db.marcas.find(m=>m.id===p.marcaId)||{}).nome||'-'} — Lote:${p.loteId||'-'} — Val:${p.validade||'-'}\n`);
+      out += '\nVendas (últimas 200):\n';
+      db.vendas.slice(-200).forEach(v=> out += `${new Date(v.date).toLocaleString()} • ${v.nome} • ${v.qtd} uni • R$ ${v.total.toFixed(2)}\n`);
+      const w = window.open('','_blank');
+      if(w){ w.document.title = 'Relatório BeeWMS'; w.document.body.innerHTML = `<pre style="white-space:pre-wrap;font-family:monospace">${out}</pre>`; }
+    }
+
+    // expose (útil para debug)
+    window.db = db;
+    window.saveDB = saveDB;
+    window.switchPanel = switchPanel;
+    window.addProduto = addProduto;
+    window.addLote = addLote;
+    window.addSubLote = addSubLote;
+    window.addMarca = addMarca;
+    window.clearAllData = clearAllData;
+  </script>
+</body>
+</html>
